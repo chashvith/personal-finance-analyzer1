@@ -10,18 +10,18 @@ The knowledge base contains four starter rules and 19 additional domain rules. T
 
 The comparison uses `data/synthetic_labeled.csv` and the default Phase 2 budgets. Phase 1 results are from the existing deterministic `app.chatbot.rule_based()` path (no external AI call); Phase 2 results are from `phase2.run_queries`. The Phase 1 spending/savings tools use the full available history unless a period is specified, while Phase 2 builds facts for the latest month (`2026-10`). Therefore, totals and savings figures are not a same-period numerical benchmark.
 
-| # | Query | Phase 1 rule-based assistant | Phase 2 logic assistant |
-|---|---|---|---|
-| 1 | How much did I spend on Groceries? | ₹122,486 across 258 transactions (all available history). | ₹10,254.04 for the latest month. |
-| 2 | Am I over budget on Groceries? | Shows the category budget status for `2026-10`. | Yes; derives `over_budget(Groceries)` from spend ₹10,254.04 and limit ₹7,000. |
-| 3 | Did my Groceries expenses exceed the limit? | Routes to a spending summary and reports ₹122,486; it does not perform the requested budget check. | Yes; recognizes the paraphrase and proves `over_budget(Groceries)`. |
-| 4 | Am I within budget on Groceries? | Shows the category budget status for `2026-10`. | No; ₹10,254.04 exceeds the ₹7,000 limit. |
-| 5 | Is my savings rate healthy? | Reports an 18% rate over the available history. | No for `2026-10`; that month's rate does not meet the 20% starter-rule threshold. |
-| 6 | Is NETFLIX an active subscription? | Lists detected recurring payments and their monthly commitment. | Lists merchants proved active by the recurring-payment rule, including NETFLIX COM. |
-| 7 | Am I over budget? | Shows the budget status overview without asking which category to check. | Asks which category; after `Groceries`, proves it is over budget. |
-| 8 | Why? | Returns generic help text; it has no logic proof tree. | Shows the R1 proof with the spend, budget, and numeric comparison premises. |
-| 9 | Is my data private and safe? | Explains local/hosted storage and the AI-mode data disclosure. | States Phase 2 runs locally and that prompts/transaction data do not leave the device. |
-| 10 | Who won the cricket world cup in 2011? | Returns generic assistant help text. | Refuses to guess because the question is outside the finance knowledge base. |
+| #   | Query                                       | Phase 1 rule-based assistant                                                                       | Phase 2 logic assistant                                                                |
+| --- | ------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 1   | How much did I spend on Groceries?          | ₹122,486 across 258 transactions (all available history).                                          | ₹10,254.04 for the latest month.                                                       |
+| 2   | Am I over budget on Groceries?              | Shows the category budget status for `2026-10`.                                                    | Yes; derives `over_budget(Groceries)` from spend ₹10,254.04 and limit ₹7,000.          |
+| 3   | Did my Groceries expenses exceed the limit? | Routes to a spending summary and reports ₹122,486; it does not perform the requested budget check. | Yes; recognizes the paraphrase and proves `over_budget(Groceries)`.                    |
+| 4   | Am I within budget on Groceries?            | Shows the category budget status for `2026-10`.                                                    | No; ₹10,254.04 exceeds the ₹7,000 limit.                                               |
+| 5   | Is my savings rate healthy?                 | Reports an 18% rate over the available history.                                                    | No for `2026-10`; that month's rate does not meet the 20% starter-rule threshold.      |
+| 6   | Is NETFLIX an active subscription?          | Lists detected recurring payments and their monthly commitment.                                    | Lists merchants proved active by the recurring-payment rule, including NETFLIX COM.    |
+| 7   | Am I over budget?                           | Shows the budget status overview without asking which category to check.                           | Asks which category; after `Groceries`, proves it is over budget.                      |
+| 8   | Why?                                        | Returns generic help text; it has no logic proof tree.                                             | Shows the R1 proof with the spend, budget, and numeric comparison premises.            |
+| 9   | Is my data private and safe?                | Explains local/hosted storage and the AI-mode data disclosure.                                     | States Phase 2 runs locally and that prompts/transaction data do not leave the device. |
+| 10  | Who won the cricket world cup in 2011?      | Returns generic assistant help text.                                                               | Refuses to guess because the question is outside the finance knowledge base.           |
 
 One observed Phase 2 run averaged **1.11 ms** per listed query (the optional simulated follow-up is timed separately). This is a local synthetic-data demonstration, not a production latency benchmark.
 
@@ -81,7 +81,7 @@ C2 resolves the first literal; C3 resolves the second; C4 resolves the last
 
 ## 4. AI-use declaration
 
-**Draft disclosure:** An AI coding assistant was used to help implement and test the inference engine, domain rules, and report text. The author should review the code, understand the inference steps, and adjust this declaration to match the course's AI-use policy and their actual use before submission.
+GitHub Copilot was used as a coding assistant to help implement and test the Phase 2 inference engine and domain rules, and to draft this report. I understand the submitted implementation and can explain its logic and results.
 
 ## 5. Reproduction
 
