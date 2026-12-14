@@ -36,6 +36,10 @@ INTENT_EXAMPLES: dict[str, list[str]] = {
         "check if shopping is over limit",
         "budget status for transport",
         "am i overspending on food delivery",
+        "am i spending too much on groceries",
+        "am i spending too much on rent",
+        "am i spending more than my budget on groceries",
+        "am i spending more than i should",
         "which category is over budget",
     ],
     "within_budget": [
@@ -101,6 +105,12 @@ _CUSTOM_STOP_WORDS = [
     "a", "an", "the", "i", "me", "my", "is", "are", "am", "do", "did",
     "to", "of", "on", "in", "for", "with", "tell", "about", "there",
 ]
+
+_PEER_COMPARISON_PATTERN = re.compile(
+    r"\b(?:average person|average people|average household|other people|"
+    r"people like me|compared (?:to|with) (?:other people|others)|"
+    r"than (?:most|other) people)\b"
+)
 
 
 class IntentRecognizer:
@@ -179,6 +189,8 @@ class IntentRecognizer:
             return IntentResult(intent="why", confidence=1.0, slots=slots)
         if re.search(r"\b(help|what can you do|commands|capabilities)\b", q):
             return IntentResult(intent="help", confidence=1.0, slots=slots)
+        if _PEER_COMPARISON_PATTERN.search(q):
+            return IntentResult(intent="out_of_domain", confidence=0.0, slots=slots)
 
         vec = self._vectorizer.transform([q])
         sims = cosine_similarity(vec, self._matrix)[0]

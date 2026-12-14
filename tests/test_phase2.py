@@ -1,10 +1,15 @@
 import pandas as pd
-import pytest
 
 from app.chat_tools import ChatTools
 from phase2 import dialogue, engine
 from phase2.intent import IntentRecognizer
-from phase2.kb import facts_from_chat_tools, load_sample_kb
+from phase2.kb import (
+    DOMAIN_RULES,
+    KnowledgeBase,
+    Rule,
+    facts_from_chat_tools,
+    load_sample_kb,
+)
 
 
 def _sample_tools() -> ChatTools:
@@ -60,6 +65,35 @@ def test_intent_recognizer_classification_and_slots():
     assert r4.intent == "out_of_domain"
 
 
+def test_intent_recognizer_handles_spending_too_much_and_peer_comparisons():
+    rec = IntentRecognizer()
+    result = rec.classify(
+        "am i spending too much on groceries",
+        known_categories=["Groceries"],
+    )
+    assert result.intent == "over_budget"
+    assert result.slots["category"] == "Groceries"
+
+    misspelled_category = rec.classify(
+        "am i spending too much on groeries",
+        known_categories=["Groceries"],
+    )
+    assert misspelled_category.intent == "over_budget"
+
+    peer_comparison = rec.classify(
+        "at which places im spending more money than a average person",
+        known_categories=["Groceries"],
+    )
+    assert peer_comparison.intent == "out_of_domain"
+
+    dm = dialogue.DialogueManager(load_sample_kb())
+    follow_up = dm.reply("am i spending too much on groeries")
+    assert follow_up["intent"] == "follow_up"
+    answer = dm.reply("Groceries")
+    assert answer["intent"] == "over_budget"
+    assert "YES" in answer["text"]
+
+
 def test_kb_sample_and_chat_tools_fact_conversion():
     sample = load_sample_kb()
     assert len(sample.facts) == 4
@@ -73,23 +107,136 @@ def test_kb_sample_and_chat_tools_fact_conversion():
     assert ("flagged_anomaly", "UPI/BIGBASKET/1", 8500.0, "high grocery spend") in facts
 
 
-def test_engine_helpers_and_starter_stubs():
+def test_unify_and_builtin_helpers():
     assert engine.is_variable("?cat") is True
     assert engine.is_variable("Groceries") is False
     assert engine.apply_subst(("spent", "?cat", "?amt"), {"?cat": "Groceries"}) == ("spent", "Groceries", "?amt")
     assert engine.eval_builtin(("gt", "?s", "?lim"), {"?s": 8500, "?lim": 7000}) is True
     assert engine.eval_builtin(("le", "?s", "?lim"), {"?s": 8500, "?lim": 7000}) is False
+    assert engine.eval_builtin(("gt", "?unbound", 5), {}) is None
 
-    kb = load_sample_kb()
-    with pytest.raises(NotImplementedError):
-        engine.unify("?x", "Groceries", {})
-    with pytest.raises(NotImplementedError):
-        engine.forward_chain(kb)
-    with pytest.raises(NotImplementedError):
-        engine.backward_chain(kb, ("over_budget", "Groceries"))
+    original = {"?existing": "Rent"}
+    assert engine.unify(
+        ("spent", "?cat", "?amount"),
+        ("spent", "Groceries", 8500.0),
+        original,
+    ) == {"?existing": "Rent", "?cat": "Groceries", "?amount": 8500.0}
+    assert original == {"?existing": "Rent"}
+    assert engine.unify("?x", "Groceries", {"?x": "Rent"}) is None
+    assert engine.unify("?x", ("spends", "?x")) is None
+    assert engine.unify(("over_budget", "Groceries"), ("over_budget", "Rent")) is None
 
 
-def test_dialogue_follow_up_why_and_out_of_domain(monkeypatch):
+def test_forward_chaining_iterates_and_records_proofs():
+    kb = KnowledgeBase(
+        facts=[("seed", "A")],
+        rules=[
+            Rule("R2", ("result", "?x"), [("intermediate", "?x")]),
+            Rule("R1", ("intermediate", "?x"), [("seed", "?x")]),
+        ],
+    )
+    one_pass, one_trace = engine.forward_chain(kb, max_steps=1)
+    assert ("intermediate", "A") in one_pass
+    assert ("result", "A") not in one_pass
+    assert [step.rule_name for step in one_trace] == ["R1"]
+
+    facts, trace = engine.forward_chain(kb)
+    assert ("result", "A") in facts
+    assert [step.rule_name for step in trace] == ["R1", "R2"]
+    assert trace[-1].children[0].rule_name == "R1"
+
+
+def test_chaining_defers_unbound_builtins_and_keeps_rule_variables_apart():
+    kb = KnowledgeBase(
+        facts=[("number", "A", 7), ("number", "B", 3)],
+        rules=[
+            Rule(
+                "R_threshold",
+                ("passes", "?item"),
+                [("gt", "?value", 5), ("number", "?item", "?value")],
+            )
+        ],
+    )
+    assert ("passes", "A") in engine.forward_chain(kb)[0]
+    assert ("passes", "B") not in engine.forward_chain(kb)[0]
+    result = engine.backward_chain(kb, ("passes", "?item"))
+    assert result.proved is True
+    assert result.solutions[0]["?item"] == "A"
+    assert result.proof_trees[0].children[-1].detail == "builtin"
+
+    family = KnowledgeBase(
+        facts=[("parent", "A", "B"), ("parent", "B", "C")],
+        rules=[
+            Rule("R_parent_is_ancestor", ("ancestor", "?x", "?y"), [("parent", "?x", "?y")]),
+            Rule(
+                "R_transitive_ancestor",
+                ("ancestor", "?x", "?y"),
+                [("parent", "?x", "?middle"), ("ancestor", "?middle", "?y")],
+            ),
+        ],
+    )
+    result = engine.backward_chain(family, ("ancestor", "A", "?descendant"))
+    assert result.proved is True
+    assert {solution["?descendant"] for solution in result.solutions} == {"B", "C"}
+    assert not engine.backward_chain(
+        family, ("ancestor", "A", "?descendant"), depth=3, max_depth=2
+    ).proved
+
+    cyclic = KnowledgeBase(
+        rules=[Rule("R_loop", ("loop", "?x"), [("loop", "?x")])]
+    )
+    assert not engine.backward_chain(cyclic, ("loop", "A"), max_depth=3).proved
+
+
+def test_sample_kb_rules_and_domain_rule_count():
+    assert len(DOMAIN_RULES) >= 15
+    assert len({rule.name for rule in DOMAIN_RULES}) == len(DOMAIN_RULES)
+    facts, _ = engine.forward_chain(load_sample_kb())
+    assert ("over_budget", "Groceries") in facts
+    assert ("healthy_savings", "2026-02") in facts
+    assert ("active_subscription", "NETFLIX") in facts
+
+    proof = engine.backward_chain(load_sample_kb(), ("over_budget", "Groceries"))
+    assert proof.proved is True
+    assert proof.proof_trees[0].rule_name == "R1_over_budget"
+    assert [child.detail for child in proof.proof_trees[0].children] == ["fact", "fact", "builtin"]
+
+
+def test_domain_rules_derive_finance_review_cues():
+    kb = KnowledgeBase(
+        facts=[
+            ("spent", "Groceries", 12000.0),
+            ("tx_count", "Groceries", 12),
+            ("budget_limit", "Groceries", 10000.0),
+            ("monthly_income", "2026-02", 15000.0),
+            ("monthly_spend", "2026-02", 55000.0),
+            ("savings_rate", "2026-02", 0.05),
+            ("subscription_monthly_cost", "SPOTIFY", 2500.0),
+            ("recurring_count", "NETFLIX", 7),
+            ("flagged_anomaly", "UPI/SHOP", 6000.0, "duplicate"),
+            ("forecast_spend", "Groceries", 13000.0),
+        ],
+        rules=load_sample_kb().rules,
+    )
+    facts, _ = engine.forward_chain(kb)
+    derived = set(facts)
+    assert {
+        ("high_category_spend", "Groceries"),
+        ("frequent_category_activity", "Groceries"),
+        ("high_value_anomaly", "UPI/SHOP", 6000.0),
+        ("low_income_month", "2026-02"),
+        ("high_spending_month", "2026-02"),
+        ("low_savings_rate", "2026-02"),
+        ("costly_subscription", "SPOTIFY"),
+        ("forecast_increase", "Groceries"),
+        ("high_activity_over_budget", "Groceries"),
+        ("financial_caution", "2026-02"),
+        ("high_spend_frequent_category", "Groceries"),
+        ("established_recurring_payment", "NETFLIX"),
+    } <= derived
+
+
+def test_dialogue_follow_up_why_and_out_of_domain():
     kb = load_sample_kb()
     dm = dialogue.DialogueManager(kb)
 
@@ -103,22 +250,6 @@ def test_dialogue_follow_up_why_and_out_of_domain(monkeypatch):
     assert ask["intent"] == "follow_up"
     assert "Which category" in ask["text"]
 
-    # Mock backward_chain to verify DialogueManager + Why? integration
-    fake_tree = engine.ProofStep(
-        goal=("over_budget", "Groceries"),
-        rule_name="R1_over_budget",
-        subst={"?cat": "Groceries", "?s": 8500.0, "?lim": 7000.0},
-        children=[
-            engine.ProofStep(goal=("spent", "Groceries", 8500.0), rule_name=None),
-            engine.ProofStep(goal=("budget_limit", "Groceries", 7000.0), rule_name=None),
-        ],
-    )
-    monkeypatch.setattr(
-        dialogue,
-        "backward_chain",
-        lambda _kb, _goal: engine.ProofResult(proved=True, solutions=[{}], proof_trees=[fake_tree]),
-    )
-
     ans = dm.reply("Groceries")
     assert ans["proved"] is True
     assert "YES" in ans["text"]
@@ -127,3 +258,7 @@ def test_dialogue_follow_up_why_and_out_of_domain(monkeypatch):
     assert why["intent"] == "why"
     assert "R1_over_budget" in why["text"]
     assert "('spent', 'Groceries', 8500.0)" in why["text"]
+
+    privacy = dm.reply("Is my data private and safe?")
+    assert privacy["intent"] == "app_faq"
+    assert "No transaction data or prompts leave your device" in privacy["text"]
