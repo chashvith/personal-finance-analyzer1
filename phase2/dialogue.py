@@ -18,6 +18,7 @@ from phase2.kb import Fact, KnowledgeBase
 
 OFFLINE_FAQS = {
     "privacy": "Offline Phase 2 runs 100% locally on your machine. No transaction data or prompts leave your device.",
+    "private": "Offline Phase 2 runs 100% locally on your machine. No transaction data or prompts leave your device.",
     "offline": "Yes, Phase 2 works completely offline using TF-IDF intent matching and first-order logic rules.",
     "upload": "Load any bank/UPI CSV statement using `build_kb_from_csv()` or the Streamlit sidebar.",
     "anomal": "Anomalies flag duplicate charges or amounts far above normal for their category as a prompt to review.",
@@ -83,17 +84,7 @@ class DialogueManager:
 
     def _run_goal(self, goal: Fact, success_fmt, failure_fmt, user_text: str, intent: str) -> dict[str, Any]:
         self.last_goal = goal
-        try:
-            res = backward_chain(self.kb, goal)
-        except NotImplementedError as exc:
-            self.last_result = None
-            msg = (
-                f"Intent matched `{intent}` -> goal `{goal}`, but inference is not implemented yet: {exc}\n"
-                "Once you implement `unify()`, `forward_chain()`, and `backward_chain()` in `phase2/engine.py`, "
-                "I will prove this goal and explain why."
-            )
-            return self._record(user_text, msg, intent, goal)
-
+        res = backward_chain(self.kb, goal)
         self.last_result = res
         if res.proved:
             msg = success_fmt(res)

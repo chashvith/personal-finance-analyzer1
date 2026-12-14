@@ -3,12 +3,9 @@
 Includes:
 - `Rule` and `KnowledgeBase` data structures.
 - Helper `facts_from_chat_tools()` to turn offline CSV / ChatTools aggregates into ground facts.
-- 4 sample facts and 4 sample rules (Section 4 starter skeleton).
+- 4 sample facts and rules, plus explainable finance heuristics.
 
-TODO (Student work per Section 7):
-    Add at least 15 domain rules of your own for Personal Finance below `SAMPLE_RULES`
-    (e.g., over-budget alerts, savings health, anomaly risk, subscription burden,
-    emergency-fund checks, category spikes, etc.).
+The heuristic thresholds below are transparent examples, not financial advice.
 """
 from __future__ import annotations
 
@@ -108,15 +105,149 @@ SAMPLE_RULES: list[Rule] = [
 ]
 
 
-# TODO (Student work): Add your 15+ domain rules here!
 DOMAIN_RULES: list[Rule] = [
-    # Example format:
-    # Rule(
-    #     name="R5_...",
-    #     head=("...", "?x"),
-    #     body=[("...", "?x", "?y"), ...],
-    #     description="...",
-    # ),
+    Rule(
+        name="R5_high_category_spend",
+        head=("high_category_spend", "?cat"),
+        body=[("spent", "?cat", "?amount"), ("ge", "?amount", 10000)],
+        description="A category with at least ₹10,000 recorded spend is marked high-spend.",
+    ),
+    Rule(
+        name="R6_low_category_spend",
+        head=("low_category_spend", "?cat"),
+        body=[("spent", "?cat", "?amount"), ("lt", "?amount", 1000)],
+        description="A category with less than ₹1,000 recorded spend is marked low-spend.",
+    ),
+    Rule(
+        name="R7_frequent_category_activity",
+        head=("frequent_category_activity", "?cat"),
+        body=[("tx_count", "?cat", "?count"), ("ge", "?count", 10)],
+        description="Ten or more transactions in a category indicate frequent activity.",
+    ),
+    Rule(
+        name="R8_occasional_category_activity",
+        head=("occasional_category_activity", "?cat"),
+        body=[("tx_count", "?cat", "?count"), ("le", "?count", 2)],
+        description="At most two transactions in a category indicate occasional activity.",
+    ),
+    Rule(
+        name="R9_anomaly_requires_review",
+        head=("review_transaction", "?description", "?reason"),
+        body=[("flagged_anomaly", "?description", "?amount", "?reason")],
+        description="Every anomaly flag is a prompt to review the transaction, not proof of fraud.",
+    ),
+    Rule(
+        name="R10_high_value_anomaly",
+        head=("high_value_anomaly", "?description", "?amount"),
+        body=[
+            ("flagged_anomaly", "?description", "?amount", "?reason"),
+            ("ge", "?amount", 5000),
+        ],
+        description="An anomaly of at least ₹5,000 is marked high-value for review.",
+    ),
+    Rule(
+        name="R11_high_income_month",
+        head=("high_income_month", "?month"),
+        body=[("monthly_income", "?month", "?income"), ("ge", "?income", 50000)],
+        description="Monthly income of at least ₹50,000 is classified as high by this heuristic.",
+    ),
+    Rule(
+        name="R12_low_income_month",
+        head=("low_income_month", "?month"),
+        body=[("monthly_income", "?month", "?income"), ("lt", "?income", 20000)],
+        description="Monthly income below ₹20,000 is classified as low by this heuristic.",
+    ),
+    Rule(
+        name="R13_high_spending_month",
+        head=("high_spending_month", "?month"),
+        body=[("monthly_spend", "?month", "?spend"), ("ge", "?spend", 50000)],
+        description="Monthly spend of at least ₹50,000 is classified as high by this heuristic.",
+    ),
+    Rule(
+        name="R14_low_spending_month",
+        head=("low_spending_month", "?month"),
+        body=[("monthly_spend", "?month", "?spend"), ("lt", "?spend", 10000)],
+        description="Monthly spend below ₹10,000 is classified as low by this heuristic.",
+    ),
+    Rule(
+        name="R15_low_savings_rate",
+        head=("low_savings_rate", "?month"),
+        body=[("savings_rate", "?month", "?rate"), ("lt", "?rate", 0.10)],
+        description="A savings rate below 10% is marked low by this heuristic.",
+    ),
+    Rule(
+        name="R16_strong_savings_rate",
+        head=("strong_savings_rate", "?month"),
+        body=[("savings_rate", "?month", "?rate"), ("ge", "?rate", 0.30)],
+        description="A savings rate of at least 30% is marked strong by this heuristic.",
+    ),
+    Rule(
+        name="R17_costly_subscription",
+        head=("costly_subscription", "?merchant"),
+        body=[
+            ("subscription_monthly_cost", "?merchant", "?cost"),
+            ("ge", "?cost", 2000),
+        ],
+        description="A recurring payment costing at least ₹2,000 monthly is marked costly.",
+    ),
+    Rule(
+        name="R18_forecast_above_actual",
+        head=("forecast_increase", "?category"),
+        body=[
+            ("forecast_spend", "?category", "?forecast"),
+            ("spent", "?category", "?actual"),
+            ("gt", "?forecast", "?actual"),
+        ],
+        description="A category forecast above its recorded spend signals a possible increase.",
+    ),
+    Rule(
+        name="R19_forecast_not_above_actual",
+        head=("forecast_not_increasing", "?category"),
+        body=[
+            ("forecast_spend", "?category", "?forecast"),
+            ("spent", "?category", "?actual"),
+            ("le", "?forecast", "?actual"),
+        ],
+        description="A category forecast at or below recorded spend is not marked as increasing.",
+    ),
+    Rule(
+        name="R20_high_activity_over_budget",
+        head=("high_activity_over_budget", "?category"),
+        body=[
+            ("over_budget", "?category"),
+            ("tx_count", "?category", "?count"),
+            ("ge", "?count", 10),
+        ],
+        description="An over-budget category with at least ten transactions is flagged for attention.",
+    ),
+    Rule(
+        name="R21_low_income_and_savings_caution",
+        head=("financial_caution", "?month"),
+        body=[
+            ("monthly_income", "?month", "?income"),
+            ("savings_rate", "?month", "?rate"),
+            ("lt", "?income", 30000),
+            ("lt", "?rate", 0.10),
+        ],
+        description="Low income below ₹30,000 combined with savings below 10% raises a review cue.",
+    ),
+    Rule(
+        name="R22_high_spend_frequent_category",
+        head=("high_spend_frequent_category", "?category"),
+        body=[
+            ("spent", "?category", "?amount"),
+            ("tx_count", "?category", "?count"),
+            ("ge", "?amount", 10000),
+            ("ge", "?count", 10),
+        ],
+        description="At least ₹10,000 spend across ten or more transactions marks frequent high spend.",
+    ),
+    Rule(
+        name="R23_established_recurring_payment",
+        head=("established_recurring_payment", "?merchant"),
+        body=[("recurring_count", "?merchant", "?count"), ("ge", "?count", 6)],
+        description="Six or more recurring observations mark an established recurring payment.",
+    ),
 ]
 
 
