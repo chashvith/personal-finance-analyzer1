@@ -65,6 +65,35 @@ def test_intent_recognizer_classification_and_slots():
     assert r4.intent == "out_of_domain"
 
 
+def test_intent_recognizer_handles_spending_too_much_and_peer_comparisons():
+    rec = IntentRecognizer()
+    result = rec.classify(
+        "am i spending too much on groceries",
+        known_categories=["Groceries"],
+    )
+    assert result.intent == "over_budget"
+    assert result.slots["category"] == "Groceries"
+
+    misspelled_category = rec.classify(
+        "am i spending too much on groeries",
+        known_categories=["Groceries"],
+    )
+    assert misspelled_category.intent == "over_budget"
+
+    peer_comparison = rec.classify(
+        "at which places im spending more money than a average person",
+        known_categories=["Groceries"],
+    )
+    assert peer_comparison.intent == "out_of_domain"
+
+    dm = dialogue.DialogueManager(load_sample_kb())
+    follow_up = dm.reply("am i spending too much on groeries")
+    assert follow_up["intent"] == "follow_up"
+    answer = dm.reply("Groceries")
+    assert answer["intent"] == "over_budget"
+    assert "YES" in answer["text"]
+
+
 def test_kb_sample_and_chat_tools_fact_conversion():
     sample = load_sample_kb()
     assert len(sample.facts) == 4
